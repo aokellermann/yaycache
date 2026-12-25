@@ -60,7 +60,7 @@ bwrap_only() {
 	[ "$output" == $'foo\nbar' ]
 }
 
-@test "sandbox: yaycache under test is the built script" {
+@test "sandbox: yaycache under test is the built binary" {
 	[[ $(command -v yaycache) == "$YAYCACHE" ]]
 	run yaycache --version
 	[ "$status" -eq 0 ]

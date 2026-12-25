@@ -202,8 +202,8 @@ package_exists() {
 get_yaycache() {
 	if [[ -n "$YAYCACHE" && -x "$YAYCACHE" ]]; then
 		echo "$YAYCACHE"
-	elif [[ -n "$BUILDDIR" && -x "$BUILDDIR/src/yaycache" ]]; then
-		echo "$BUILDDIR/src/yaycache"
+	elif [[ -n "$BUILDDIR" && -x "$BUILDDIR/target/release/yaycache" ]]; then
+		echo "$BUILDDIR/target/release/yaycache"
 	else
 		echo "yaycache"
 	fi

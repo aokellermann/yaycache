@@ -232,11 +232,11 @@ setup() {
 	[ "$(count_files "$big" '*-1.5-1-*')" -eq 40 ]
 }
 
-@test "layout: generated systemd units point at the installed script" {
-	grep -qx 'ExecStart=.*/yaycache -r \$YAYCACHE_ARGS' "$BUILDDIR/src/yaycache.service"
-	grep -qx 'EnvironmentFile=-/etc/yaycache.conf' "$BUILDDIR/src/yaycache.service"
-	grep -qx 'EnvironmentFile=-%E/yaycache.conf' "$BUILDDIR/src/yaycache.service"
-	grep -qx 'YAYCACHE_ARGS=' "$SRCDIR/src/yaycache.conf"
-	grep -qx 'OnCalendar=weekly' "$SRCDIR/src/yaycache.timer"
-	grep -qx 'Persistent=true' "$SRCDIR/src/yaycache.timer"
+@test "layout: generated systemd units point at the installed binary" {
+	grep -qx 'ExecStart=.*/yaycache -r \$YAYCACHE_ARGS' "$BUILDDIR/target/yaycache.service"
+	grep -qx 'EnvironmentFile=-/etc/yaycache.conf' "$BUILDDIR/target/yaycache.service"
+	grep -qx 'EnvironmentFile=-%E/yaycache.conf' "$BUILDDIR/target/yaycache.service"
+	grep -qx 'YAYCACHE_ARGS=' "$SRCDIR/yaycache.conf"
+	grep -qx 'OnCalendar=weekly' "$SRCDIR/systemd/yaycache.timer"
+	grep -qx 'Persistent=true' "$SRCDIR/systemd/yaycache.timer"
 }

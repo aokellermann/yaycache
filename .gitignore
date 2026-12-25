@@ -1,15 +1,2 @@
-.ccls-cache/
-Makefile
-Makefile.in
-aclocal.m4
-autom4te.cache/
-build-aux/
-compile
-config.*
-configure
-configure~
-depcomp
-install-sh
-missing
-test-driver
+/target/
 .idea

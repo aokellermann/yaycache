@@ -1,0 +1,5 @@
+# yaycache deletes files, so everything cargo runs (`cargo test`, `cargo run`)
+# goes through the test sandbox: throwaway HOME and /tmp, no network, shim
+# sudo and pacman, read-only source tree. See tests/README.md.
+[target.'cfg(unix)']
+runner = ["tests/sandbox.sh", "--"]

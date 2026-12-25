@@ -5,7 +5,7 @@ end_of_line = lf
 charset = utf-8
 trim_trailing_whitespace = true
 
-[{configure.ac,Makefile.am,*.c,*.pl.in,*.sh,*.sh.in}]
+[{Makefile,*.sh,*.bash,*.bats}]
 indent_style = tab
 
 [*.adoc]

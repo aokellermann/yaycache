@@ -27,11 +27,15 @@ cache directories, as the tests document.
 
 | # | bash 0.4.1 | Rust |
 |---|---|---|
-| 1 | `.sig` files count as versions, so `-k1` on two signed versions deletes both packages and keeps a signature | A signature follows its package and never counts toward `--keep`. A signature with no package is always eligible (name, arch and age filters still apply) |
+| 1 | `.sig` files count as versions, so `-k1` on two signed versions deletes both packages and keeps a signature | A signature follows its package and never counts toward `--keep`. A signature with no package is left alone, as decided in PR #27, which never reached master |
 | 2 | Build files are excluded by the unanchored regex `.pkg.tar*` over the full path, so `pkg/tailscale/...` is never removed | Excluded only if the file name contains the literal `.pkg.tar` |
 | 3 | A failed removal exits with 123 (from `xargs`) | Exits 1, as the man page says |
 | 4 | `-c ''` silently falls back to the default cache | Error: the directory does not exist |
 | 5 | `--min-mtime @0` / `--min-atime @0` disables the filter | A cutoff at the epoch, like any other time |
+| 6 | An unreadable cache directory aborts the run, or passes for an empty one | Reported and skipped; the others continue and the exit code is 1 |
+| 7 | `-vv` listings are sorted by locale | Sorted by byte value |
+| 8 | `rm -v` lists every file inside a whole directory it removes, and its messages are those of `rm` | One line per whole directory; error messages are yaycache's own |
+| 9 | An unwritable cache directory triggers sudo even if nothing in it is removed | Only directories that are changed matter |
 
 Preserved although odd: with `--min-atime`/`--min-mtime`, packages are also
 searched for in subdirectories; without them, only at the top level.

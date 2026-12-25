@@ -1,21 +1,30 @@
 # yaycache test suite
 
-BATS tests (`bats-core`, vendored under `lib/`) that exercise the built
-`src/yaycache` script end to end. Because the script's whole job is running
-`rm -r`, `mv` and `sudo`, every test file is executed inside an isolated
-environment so a bug in the script or a test can never touch the developer's
-real `~/.cache/yay`, `/tmp` or privileges.
+Three kinds of tests, all of which run yaycache only inside an isolated
+environment, so a bug in it or in a test can never touch the developer's real
+`~/.cache/yay`, `/tmp` or privileges:
+
+- **Rust unit and property tests**, next to the code in `src/`. Version
+  ordering is checked against the real `vercmp`.
+- **BATS tests** (`bats-core`, vendored under `lib/`) that run the built binary
+  end to end.
+- **A comparison with bash 0.4.1**, the last version before the rewrite, on
+  random caches (`differential/`).
 
 ## Running
 
 ```bash
 git submodule update --init      # once: fetches bats-core + helper libraries
-./autogen.sh && ./configure --prefix=/usr && make
-make check                       # sandboxed with bubblewrap (bwrap)
-make check-docker                # same suite in a disposable Arch container
+make check                       # Rust and BATS tests, sandboxed with bubblewrap
+make check-docker                # the same and more in a disposable Arch container
+make differential                # comparison with bash 0.4.1; needs pacsort
+tests/differential/run.sh 500 7  # the same, with 500 cases and random seed 7
 ```
 
-Run a single file (or pass `--filter` etc. to bats):
+`cargo test` and `cargo run` are sandboxed too, by the `runner` setting in
+`.cargo/config.toml`.
+
+Run a single file (or pass `--filter` etc. to bats) after `make build`:
 
 ```bash
 tests/sandbox.sh -- tests/lib/bats-core/bin/bats tests/integration/privilege.bats
@@ -35,7 +44,7 @@ YAYCACHE=/usr/bin/yaycache make check
 | Shim binaries | `shims/sudo`, `shims/pacman` | First on `PATH`. `sudo` records every call and refuses (or, with `SUDO_SHIM_MODE=passthrough`, runs the command unprivileged so its arguments can be asserted). `pacman -Qq` answers from `PACMAN_SHIM_INSTALLED` |
 | Per-test HOME | `require_sandbox` in `common.bash` | `HOME` (and an unset `XDG_CACHE_HOME`) point at a directory unique to the test, so tests that rely on default cachedir resolution cannot bleed into each other |
 | Guard | `require_sandbox` | Every test aborts unless `YAYCACHE_SANDBOX=1`, i.e. it was launched via `sandbox.sh` |
-| Container | `docker/` | `make check`, `make install DESTDIR=…` + the suite against the installed copy, and `make distcheck` on a clean `archlinux:base-devel` image, as an unprivileged user, with `--network none --cap-drop ALL` |
+| Container | `docker/` | `make lint`, `make check`, and `make install DESTDIR=…` + the suite against the installed copy on a clean `archlinux:base-devel` image, as an unprivileged user, with `--network none --cap-drop ALL` |
 
 `sandbox.sh --no-bwrap` (or `YAYCACHE_NO_SANDBOX=1`) skips only the mount
 and namespace layer; the shims, environment scrubbing and throwaway HOME are
@@ -52,11 +61,14 @@ first thing to look at if the suite ever behaves surprisingly.
   `create_realistic_yay_cache` fixture (AUR clones with tracked
   PKGBUILD/.SRCINFO, built packages, nested upstream git clone, `src/`,
   `pkg/`, tarball), `snapshot_tree`/`assert_tree`, `list_candidates`.
-- `unit/` – filter functions (`pkgfilter`, `bffilter`, `size_to_human`).
+- `unit/` – package and build file selection, through the command line.
 - `integration/` – one file per feature or mode. The ones that only make
   sense inside the sandbox: `default_cachedir` (no `-c`), `privilege`
   (unwritable dirs, sudo command line), `uninstalled` (`-u` via the pacman
   shim), `yay_layout` (realistic tree, symlink escapes, large caches).
+  `changes_since_bash` covers the deliberate differences from bash 0.4.1.
+- `differential/` – `run.sh` rebuilds bash 0.4.1 from git, `compare.sh` runs
+  in the sandbox.
 
 ## Gotchas
 

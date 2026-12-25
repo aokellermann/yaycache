@@ -1,0 +1,32 @@
+[package]
+name = "yaycache"
+version = "0.4.1"
+edition = "2024"
+rust-version = "1.88"
+description = "Flexible yay cache cleaning"
+authors = ["Antony Kellermann <antony@aokellermann.dev>"]
+repository = "https://github.com/aokellermann/yaycache"
+license = "GPL-2.0-or-later"
+publish = false
+
+[dependencies]
+lexopt = "0.3.2"
+rustix = { version = "1.1", features = ["fs", "process"] }
+
+[dev-dependencies]
+proptest = { version = "1.8", default-features = false, features = ["std"] }
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+assert_is_empty = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+
+[profile.release]
+lto = true
+codegen-units = 1

@@ -44,23 +44,26 @@ yay -S yaycache
 
 ## Building
 
-You can build the package yourself:
+You need Rust 1.88 or later, plus `asciidoc` for the man page:
 
 ```sh
-git submodule update --init   # test dependencies (bats-core), only needed for make check
-./autogen.sh
-./configure --prefix=/usr
-make
-make check
-make install DESTDIR="$pkgdir"
+make PREFIX=/usr
+make PREFIX=/usr DESTDIR="$pkgdir" install
 ```
+
+At run time yaycache uses `git` (for `--remove-build-files`), `pacman` (for `-u`), GNU coreutils and
+findutils, and `sudo` if a cache directory is not writable.
 
 ## Testing
 
-`make check` runs the BATS suite with every test file inside a
-[bubblewrap](https://github.com/containers/bubblewrap) sandbox: throwaway
-`HOME` and `/tmp`, no network, shim `sudo`/`pacman`, read-only source tree.
-The script under test therefore cannot reach your real `~/.cache/yay` or
-escalate privileges. `make check-docker` runs the same suite, plus
-`make install` and `make distcheck`, in a disposable Arch Linux container.
-See [tests/README.md](tests/README.md).
+```sh
+git submodule update --init   # once: bats-core
+make lint
+make check
+```
+
+yaycache deletes files, so `make check`, and even `cargo test` and `cargo run`, run everything inside a
+[bubblewrap](https://github.com/containers/bubblewrap) sandbox: throwaway `HOME` and `/tmp`, no
+network, shim `sudo`/`pacman`, read-only source tree. The tests cannot reach your real `~/.cache/yay`
+or escalate privileges. `make check-docker` runs the same tests, plus an installation, in a disposable
+Arch Linux container. See [tests/README.md](tests/README.md).
