@@ -36,7 +36,7 @@ use external::Runner;
 use message::{Messenger, printable};
 use remove::Root;
 use scan::Scan;
-use walk::walk;
+use walk::{walk, walk_readable};
 
 fn main() -> ExitCode {
     remove::allow_many_open_files();
@@ -181,14 +181,13 @@ fn total_size(scans: &[Scan]) -> u64 {
 /// informative, so whatever cannot be read is left out.
 fn directory_size(path: &Path, seen: &mut HashSet<(u64, u64)>) -> u64 {
     let mut size = 0;
-    let _ = walk(path, |path, file_type| {
+    walk_readable(path, |path, file_type| {
         if (file_type.is_file() || file_type.is_symlink())
             && let Ok(metadata) = fs::symlink_metadata(path)
             && (metadata.nlink() == 1 || seen.insert((metadata.dev(), metadata.ino())))
         {
             size += metadata.size();
         }
-        Ok(ControlFlow::Continue(()))
     });
     size
 }
@@ -407,16 +406,20 @@ fn removal_needs_root(scans: &[Scan]) -> bool {
             .iter()
             .map(PathBuf::as_path)
             .chain(whole_directories(scans))
-            .any(contains_unwritable_directory)
+            .any(contains_locked_directory)
 }
 
-fn contains_unwritable_directory(directory: &Path) -> bool {
+fn contains_locked_directory(directory: &Path) -> bool {
     let result = walk(directory, |path, file_type| {
-        Ok(if file_type.is_dir() && !is_writable(path) {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        })
+        // Emptying a directory takes listing it too.
+        let needed = Access::READ_OK | Access::WRITE_OK | Access::EXEC_OK;
+        Ok(
+            if file_type.is_dir() && rustix::fs::access(path, needed).is_err() {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            },
+        )
     });
     matches!(result, Ok(ControlFlow::Break(())))
 }

@@ -176,3 +176,31 @@ setup() {
 	[ "$status" -eq 1 ]
 	[[ "$output" =~ "Failed to escalate" ]]
 }
+
+@test "changes: an unreadable directory does not cut the reported size short" {
+	skip_if_root
+	create_aur_pkg_dir "$YAY_CACHE/foo" foo 1.0
+	local name
+	# Whatever order they are listed in, some come after the unreadable one
+	for name in a b c d e f g h; do
+		mkdir "$YAY_CACHE/foo/$name"
+		truncate -s 1M "$YAY_CACHE/foo/$name/file"
+	done
+	mkdir "$YAY_CACHE/foo/locked"
+	chmod 111 "$YAY_CACHE/foo/locked"
+	PACMAN_SHIM_INSTALLED=bar run yaycache -d -u --remove-uninstalled-dirs
+	chmod 755 "$YAY_CACHE/foo/locked"
+	[ "$status" -eq 0 ]
+	[[ "$output" =~ "disk space saved: 8.0" ]]
+}
+
+@test "changes: a directory that is writable but unreadable is removed through sudo" {
+	skip_if_root
+	create_aur_pkg_dir "$YAY_CACHE/foo" foo 1.0
+	chmod 300 "$YAY_CACHE/foo/src"
+	PACMAN_SHIM_INSTALLED=bar run yaycache -r -u --remove-uninstalled-dirs
+	chmod 755 "$YAY_CACHE/foo/src"
+	[ "$status" -eq 1 ]
+	[[ "$output" =~ "Failed to escalate" ]]
+	[ -f "$YAY_CACHE/foo/PKGBUILD" ]
+}

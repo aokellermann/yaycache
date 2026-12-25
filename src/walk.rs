@@ -8,11 +8,29 @@ use std::path::Path;
 /// Calls `visit` for `root` and everything below it, parents first, until it
 /// breaks. Any error ends the traversal: a partial result must not pass for a
 /// complete one.
-///
-/// Uses a list rather than recursion, so depth cannot overflow the stack.
 pub fn walk(
     root: &Path,
+    visit: impl FnMut(&Path, FileType) -> io::Result<ControlFlow<()>>,
+) -> io::Result<ControlFlow<()>> {
+    traverse(root, visit, Err)
+}
+
+/// Calls `visit` for `root` and whatever can be read below it.
+pub fn walk_readable(root: &Path, mut visit: impl FnMut(&Path, FileType)) {
+    let visit = |path: &Path, file_type| {
+        visit(path, file_type);
+        Ok(ControlFlow::Continue(()))
+    };
+    // Only a root that is gone ends up as an error.
+    let _ = traverse(root, visit, |_| Ok(()));
+}
+
+/// Uses a list rather than recursion, so depth cannot overflow the stack. An
+/// unreadable directory is skipped if `unreadable` returns `Ok`.
+fn traverse(
+    root: &Path,
     mut visit: impl FnMut(&Path, FileType) -> io::Result<ControlFlow<()>>,
+    mut unreadable: impl FnMut(io::Error) -> io::Result<()>,
 ) -> io::Result<ControlFlow<()>> {
     let file_type = fs::symlink_metadata(root)?.file_type();
     if visit(root, file_type)?.is_break() {
@@ -24,7 +42,14 @@ pub fn walk(
         pending.push(root.to_owned());
     }
     while let Some(directory) = pending.pop() {
-        for entry in fs::read_dir(directory)? {
+        let entries = match fs::read_dir(directory) {
+            Ok(entries) => entries,
+            Err(error) => {
+                unreadable(error)?;
+                continue;
+            }
+        };
+        for entry in entries {
             let entry = entry?;
             let (path, file_type) = (entry.path(), entry.file_type()?);
             if visit(&path, file_type)?.is_break() {
