@@ -10,13 +10,16 @@ use std::process::{Command, Stdio};
 use crate::error::{Error, Result};
 use crate::message::Messenger;
 
-/// The names of all installed packages, or `None` if pacman reports none.
+/// The names of all installed packages, or `None` if pacman fails or
+/// reports none.
 pub fn installed_packages() -> Option<HashSet<OsString>> {
     let output = Command::new("pacman")
         .arg("-Qq")
         .stderr(Stdio::inherit())
         .output()
-        .ok()?;
+        .ok()
+        // A partial list would make installed packages look uninstalled.
+        .filter(|output| output.status.success())?;
     let names: HashSet<_> = output
         .stdout
         .split(|&byte| byte == b'\n')

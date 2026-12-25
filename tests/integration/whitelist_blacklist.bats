@@ -64,7 +64,7 @@ teardown() {
 	create_mock_package "$TEST_CACHE" "pkg-b" "1.1" "1" "x86_64"
 
 	# Read blacklist from stdin
-	run bash -c "echo -e 'pkg-a' | $(get_yaycache) -d -k1 -i - -v -c '$TEST_CACHE/'"
+	run bash -c "echo -e 'pkg-a' | $YAYCACHE -d -k1 -i - -v -c '$TEST_CACHE/'"
 	[ "$status" -eq 0 ]
 	# Only pkg-b should have candidates
 	[[ "$output" =~ "pkg-b" ]]

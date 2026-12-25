@@ -84,3 +84,95 @@ setup() {
 	[ "$status" -eq 1 ]
 	[[ "$output" =~ "failed to write" ]]
 }
+
+@test "changes: an empty or relative XDG_CACHE_HOME does not mean the current directory" {
+	mkdir -p "$HOME/cwd/yay/precious" "$HOME/cwd/x/yay/precious"
+	create_aur_pkg_dir "$YAY_CACHE/foo" foo 1.0
+	cd "$HOME/cwd"
+	local value
+	for value in '' x; do
+		XDG_CACHE_HOME=$value PACMAN_SHIM_INSTALLED=bar run yaycache -d -vv -u --remove-uninstalled-dirs
+		[ "$status" -eq 0 ]
+		! [[ "$output" =~ precious ]]
+		[[ "$output" =~ "$YAY_CACHE/foo" ]]
+	done
+}
+
+@test "changes: an unreadable default cache is an error, not an empty cache" {
+	skip_if_root
+	chmod 000 "$YAY_CACHE"
+	run yaycache -r
+	chmod 700 "$YAY_CACHE"
+	[ "$status" -eq 1 ]
+	[[ "$output" =~ "failed to read" ]]
+}
+
+@test "changes: a directory whose .SRCINFO cannot be read is kept" {
+	create_aur_pkg_dir "$YAY_CACHE/foo" foo 1.0
+	mv "$YAY_CACHE/foo/.SRCINFO" "$YAY_CACHE/foo/s"
+	ln -s s "$YAY_CACHE/foo/.SRCINFO"
+	PACMAN_SHIM_INSTALLED=bar run yaycache -r -u --remove-uninstalled-dirs
+	[ "$status" -eq 1 ]
+	[[ "$output" =~ "failed to scan" ]]
+	[ -d "$YAY_CACHE/foo" ]
+}
+
+@test "changes: a failing pacman is not trusted even if it lists something" {
+	create_aur_pkg_dir "$YAY_CACHE/foo" foo 1.0
+	mkdir "$HOME/bin"
+	printf '#!/bin/sh\necho bar\nexit 1\n' > "$HOME/bin/pacman"
+	chmod +x "$HOME/bin/pacman"
+	PATH="$HOME/bin:$PATH" run yaycache -r -u --remove-uninstalled-dirs
+	[ "$status" -eq 1 ]
+	[ -d "$YAY_CACHE/foo" ]
+}
+
+@test "changes: control characters in names do not reach the terminal through messages" {
+	create_aur_pkg_dir "$YAY_CACHE/foo" foo 1.0
+	: > "$YAY_CACHE/foo/"$'x\e[2J\nremoved important'
+	run yaycache -r -v -k1 --remove-build-files
+	[ "$status" -eq 0 ]
+	! [[ "$output" =~ $'\e' ]]
+	! grep -q '^removed important' <<<"$output"
+	[[ "$output" =~ "\\n" ]]
+}
+
+@test "changes: a cache directory given twice is cleaned once" {
+	create_aur_pkg_dir "$YAY_CACHE/foo" foo 1.0 2.0
+	run yaycache -r -k1 -c "$YAY_CACHE/foo" -c "$YAY_CACHE/../yay/foo/"
+	[ "$status" -eq 0 ]
+	[[ "$output" =~ "1 files removed" ]]
+}
+
+@test "changes: very deep trees are pruned and removed" {
+	local deep
+	create_aur_pkg_dir "$YAY_CACHE/foo" foo 1.0
+	deep=$(printf 'd/%.0s' $(seq 1500))
+	mkdir -p "$YAY_CACHE/foo/src/$deep"
+	: > "$YAY_CACHE/foo/src/${deep}file"
+	ulimit -Sn 256
+	run yaycache -r -k1 --remove-build-files
+	[ "$status" -eq 0 ]
+	[ ! -e "$YAY_CACHE/foo/src" ]
+	mkdir -p "$YAY_CACHE/foo/src/$deep"
+	PACMAN_SHIM_INSTALLED=bar run yaycache -r -u --remove-uninstalled-dirs
+	[ "$status" -eq 0 ]
+	[ ! -e "$YAY_CACHE/foo" ]
+}
+
+@test "changes: an unwritable directory inside a whole directory is removed through sudo" {
+	skip_if_root
+	create_aur_pkg_dir "$YAY_CACHE/foo" foo 1.0
+	chmod 555 "$YAY_CACHE/foo/src"
+	PACMAN_SHIM_INSTALLED=bar run yaycache -r -u --remove-uninstalled-dirs
+	[ "$status" -eq 1 ]
+	[[ "$output" =~ "Failed to escalate" ]]
+	[ -f "$YAY_CACHE/foo/PKGBUILD" ]
+	chmod 755 "$YAY_CACHE/foo/src"
+	chmod 555 "$YAY_CACHE/foo"
+	mkdir "$HOME/dest"
+	PACMAN_SHIM_INSTALLED=bar run yaycache -m "$HOME/dest" -u --remove-uninstalled-dirs
+	chmod 755 "$YAY_CACHE/foo"
+	[ "$status" -eq 1 ]
+	[[ "$output" =~ "Failed to escalate" ]]
+}

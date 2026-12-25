@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use crate::external;
 use crate::filter::{Cutoffs, FileEntry};
-use crate::message::Messenger;
+use crate::message::{Messenger, printable};
 use crate::package::{self, Rules};
 use crate::walk::walk;
 
@@ -65,7 +65,7 @@ pub fn scan(path: PathBuf, rules: &Rules, extras: Extras, messenger: Messenger) 
             Err(error) => {
                 messenger.error(format_args!(
                     "failed to scan '{}', skipping it: {error}",
-                    path.display()
+                    printable(path)
                 ));
                 scan.failed = true;
                 return scan;
@@ -78,7 +78,7 @@ pub fn scan(path: PathBuf, rules: &Rules, extras: Extras, messenger: Messenger) 
         Err(error) => {
             messenger.error(format_args!(
                 "failed to scan '{}' for packages, skipping it: {error}",
-                path.display()
+                printable(path)
             ));
             scan.failed = true;
         }
@@ -90,7 +90,7 @@ pub fn scan(path: PathBuf, rules: &Rules, extras: Extras, messenger: Messenger) 
             // repository, such as a home directory that is one, as untracked.
             messenger.warning(format_args!(
                 "'{}' is not the top of a git clone, skipping its build files",
-                path.display()
+                printable(path)
             ));
         } else if rules.names.selects(path.file_name().unwrap_or_default()) {
             match find_build_files(path, rules.cutoffs) {
@@ -98,7 +98,7 @@ pub fn scan(path: PathBuf, rules: &Rules, extras: Extras, messenger: Messenger) 
                 Err(error) => {
                     messenger.error(format_args!(
                         "failed to scan '{}' for build files, skipping them: {error}",
-                        path.display()
+                        printable(path)
                     ));
                     scan.failed = true;
                 }
@@ -172,7 +172,7 @@ fn is_git_toplevel(directory: &Path) -> bool {
 /// Whether an AUR clone builds only packages that are not installed, is among
 /// the targets, and has not been used since the cutoffs.
 fn is_uninstalled(cache_dir: &Path, rules: &Rules, messenger: Messenger) -> io::Result<bool> {
-    let names = built_packages(cache_dir, messenger);
+    let names = built_packages(cache_dir, messenger)?;
     if names.iter().any(|name| rules.names.ignored.contains(name))
         || !names.iter().any(|name| rules.names.is_target(name))
     {
@@ -194,18 +194,16 @@ fn is_uninstalled(cache_dir: &Path, rules: &Rules, messenger: Messenger) -> io::
 
 /// The packages an AUR clone builds, according to its `.SRCINFO`, or else the
 /// name of its directory.
-fn built_packages(cache_dir: &Path, messenger: Messenger) -> Vec<OsString> {
+fn built_packages(cache_dir: &Path, messenger: Messenger) -> io::Result<Vec<OsString>> {
     let srcinfo = cache_dir.join(".SRCINFO");
-    // Only a regular file: a link to /dev/zero would never end.
-    let contents = fs::symlink_metadata(&srcinfo)
-        .and_then(|metadata| {
-            if metadata.is_file() {
-                fs::read(&srcinfo)
-            } else {
-                Ok(Vec::new())
-            }
-        })
-        .unwrap_or_default();
+    // Guessing after any other failure could select an installed package.
+    let contents = match fs::symlink_metadata(&srcinfo) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(error),
+        Ok(metadata) if metadata.is_file() => fs::read(&srcinfo)?,
+        // Do not follow a link, which could lead to /dev/zero.
+        Ok(_) => return Err(io::Error::other(".SRCINFO is not a regular file")),
+    };
 
     let mut names = Vec::new();
     for line in contents.split(|&byte| byte == b'\n') {
@@ -218,15 +216,15 @@ fn built_packages(cache_dir: &Path, messenger: Messenger) -> Vec<OsString> {
         } else {
             messenger.warning(format_args!(
                 "ignoring invalid package name '{}' in '{}'",
-                name.display(),
-                srcinfo.display()
+                printable(name),
+                printable(&srcinfo)
             ));
         }
     }
     if names.is_empty() {
         names.push(cache_dir.file_name().unwrap_or_default().to_owned());
     }
-    names
+    Ok(names)
 }
 
 /// Whether makepkg would accept the name.
@@ -253,11 +251,13 @@ mod tests {
     }
 
     #[test]
-    fn a_srcinfo_that_is_not_a_regular_file_is_not_read() {
+    fn a_srcinfo_that_cannot_be_trusted_is_an_error() {
         let cache = tempfile::tempdir().unwrap();
         let clone = cache.path().join("foo");
         fs::create_dir(&clone).unwrap();
+        let packages = || built_packages(&clone, Messenger::new(true, false));
+        assert_eq!(packages().unwrap(), ["foo"]);
         std::os::unix::fs::symlink("/dev/zero", clone.join(".SRCINFO")).unwrap();
-        assert_eq!(built_packages(&clone, Messenger::new(true, false)), ["foo"]);
+        assert!(packages().is_err());
     }
 }

@@ -33,12 +33,13 @@ use rustix::fs::Access;
 use cli::{Config, Invocation, Operation};
 use error::{Error, Result};
 use external::Runner;
-use message::Messenger;
+use message::{Messenger, printable};
 use remove::Root;
 use scan::Scan;
 use walk::walk;
 
 fn main() -> ExitCode {
+    remove::allow_many_open_files();
     let mut messenger = Messenger::new(false, false);
     let result = cli::parse(env::args_os().skip(1)).and_then(|invocation| match invocation {
         Invocation::Help => Ok(io::stdout().write_all(cli::USAGE.as_bytes())?),
@@ -69,7 +70,7 @@ fn run(config: &Config, messenger: Messenger) -> Result<()> {
     {
         return Err(Error::fatal(format!(
             "destination directory '{}' does not exist or is not a directory",
-            destination.display()
+            printable(destination)
         )));
     }
 
@@ -110,43 +111,51 @@ fn run(config: &Config, messenger: Messenger) -> Result<()> {
     if failed { Err(Error::Reported) } else { Ok(()) }
 }
 
-/// The absolute paths of the cache directories to scan.
+/// The absolute paths of the cache directories to scan, each listed once.
 fn cache_dirs(given: &[PathBuf]) -> Result<Vec<PathBuf>> {
     if given.is_empty() {
-        return Ok(cli::default_cache().map_or_else(Vec::new, |cache| default_cache_dirs(&cache)));
+        let Some(cache) = cli::default_cache() else {
+            return Ok(Vec::new());
+        };
+        return default_cache_dirs(&cache).map_err(|error| {
+            Error::fatal(format!("failed to read '{}': {error}", printable(&cache)))
+        });
     }
-    given
-        .iter()
-        .map(|path| {
-            if !path.is_dir() {
-                return Err(Error::fatal(format!(
-                    "cachedir '{}' does not exist or is not a directory",
-                    path.display()
-                )));
-            }
-            absolute(path).map_err(|error| {
-                Error::fatal(format!("failed to resolve '{}': {error}", path.display()))
-            })
-        })
-        .collect()
+
+    let mut directories = Vec::new();
+    for path in given {
+        if !path.is_dir() {
+            return Err(Error::fatal(format!(
+                "cachedir '{}' does not exist or is not a directory",
+                printable(path)
+            )));
+        }
+        let path = absolute(path).map_err(|error| {
+            Error::fatal(format!("failed to resolve '{}': {error}", printable(path)))
+        })?;
+        if !directories.contains(&path) {
+            directories.push(path);
+        }
+    }
+    Ok(directories)
 }
 
-/// The directories in yay's cache, which may not exist.
-fn default_cache_dirs(cache: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = absolute(cache).and_then(fs::read_dir) else {
-        return Vec::new();
+/// The directories in yay's cache. There are none if it does not exist.
+fn default_cache_dirs(cache: &Path) -> io::Result<Vec<PathBuf>> {
+    let entries = match fs::read_dir(absolute(cache)?) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries?,
     };
-    let mut directories: Vec<_> = entries
-        .filter_map(|entry| Some(entry.ok()?.path()))
-        .filter(|path| {
-            let hidden = path
-                .file_name()
-                .is_some_and(|name| name.as_bytes().starts_with(b"."));
-            !hidden && path.is_dir()
-        })
-        .collect();
+    let mut directories = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        if !entry.file_name().as_bytes().starts_with(b".") && path.is_dir() {
+            directories.push(path);
+        }
+    }
     directories.sort();
-    directories
+    Ok(directories)
 }
 
 /// Makes a path absolute and removes `.` and `..` from it, as `cd` does: a
@@ -291,7 +300,7 @@ impl Removal {
             for file in scan.packages.iter().chain(&scan.build_files) {
                 let path = scan.path.join(&file.path);
                 match root.remove_file(&file.path) {
-                    Ok(()) if self.verbose => writeln!(stdout, "removed '{}'", path.display())?,
+                    Ok(()) if self.verbose => writeln!(stdout, "removed '{}'", printable(path))?,
                     Ok(()) => {}
                     Err(error) if self.force && error.kind() == io::ErrorKind::NotFound => {}
                     Err(error) => result = Err(self.report(&path, &error)),
@@ -304,14 +313,16 @@ impl Removal {
 
     fn remove_whole_directories(&self, scans: &[Scan]) -> Result<()> {
         let mut result = Ok(());
-        for path in whole_directories(scans) {
-            // Does not follow symlinks, not even if the path itself is one.
-            match fs::remove_dir_all(path) {
-                Ok(()) if self.verbose => {
-                    writeln!(io::stdout(), "removed directory '{}'", path.display())?;
+        for directory in whole_directories(scans) {
+            let mut removed = true;
+            remove::remove_tree(directory, |path, error| {
+                removed = false;
+                if !(self.force && error.kind() == io::ErrorKind::NotFound) {
+                    result = Err(self.report(path, &error));
                 }
-                Ok(()) => {}
-                Err(error) => result = Err(self.report(path, &error)),
+            });
+            if removed && self.verbose {
+                writeln!(io::stdout(), "removed directory '{}'", printable(directory))?;
             }
         }
         result
@@ -320,9 +331,11 @@ impl Removal {
     fn prune(&self, scans: &[Scan]) -> Result<()> {
         let mut result = Ok(());
         for scan in scans.iter().filter(|scan| !scan.build_files.is_empty()) {
-            let pruned = Root::open(&scan.path).and_then(|root| root.prune_empty_directories());
-            if let Err(error) = pruned {
-                result = Err(self.report(&scan.path, &error));
+            match Root::open(&scan.path) {
+                Ok(root) => root.prune_empty_directories(|path, error| {
+                    result = Err(self.report(&scan.path.join(path), &error));
+                }),
+                Err(error) => result = Err(self.report(&scan.path, &error)),
             }
         }
         result
@@ -330,7 +343,7 @@ impl Removal {
 
     fn report(&self, path: &Path, error: &io::Error) -> Error {
         self.messenger
-            .error(format_args!("cannot remove '{}': {error}", path.display()));
+            .error(format_args!("cannot remove '{}': {error}", printable(path)));
         Error::Reported
     }
 }
@@ -366,7 +379,10 @@ fn move_to(
         return Ok(());
     }
     let runner = if !rustix::process::geteuid().is_root()
-        && (!is_writable(destination) || parents_need_root(scans))
+        && (!is_writable(destination)
+            || parents_need_root(scans)
+            // Moving a directory changes its parent entry.
+            || whole_directories(scans).any(|path| !path.is_symlink() && !is_writable(path)))
     {
         Runner::escalate(messenger)?
     } else {
@@ -393,20 +409,24 @@ fn removal_needs_root(scans: &[Scan]) -> bool {
     if rustix::process::geteuid().is_root() {
         return false;
     }
-    // Pruning changes every directory below those that held build files.
-    let pruning_needs_root = || {
-        prunable_directories(scans).iter().any(|directory| {
-            let result = walk(directory, |path, file_type| {
-                Ok(if file_type.is_dir() && !is_writable(path) {
-                    ControlFlow::Break(())
-                } else {
-                    ControlFlow::Continue(())
-                })
-            });
-            matches!(result, Ok(ControlFlow::Break(())))
+    // Pruning and removing whole directories change every directory below.
+    parents_need_root(scans)
+        || prunable_directories(scans)
+            .iter()
+            .map(PathBuf::as_path)
+            .chain(whole_directories(scans))
+            .any(contains_unwritable_directory)
+}
+
+fn contains_unwritable_directory(directory: &Path) -> bool {
+    let result = walk(directory, |path, file_type| {
+        Ok(if file_type.is_dir() && !is_writable(path) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
         })
-    };
-    parents_need_root(scans) || pruning_needs_root()
+    });
+    matches!(result, Ok(ControlFlow::Break(())))
 }
 
 /// Whether any candidate is in a directory that we cannot change.
@@ -465,7 +485,7 @@ fn summarize(
         Operation::Move(destination) => {
             format!(
                 "finished: {count} packages moved to '{}'",
-                destination.display()
+                printable(destination)
             )
         }
     };

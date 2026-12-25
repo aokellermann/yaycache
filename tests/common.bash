@@ -24,6 +24,11 @@ require_sandbox() {
 		echo "refusing to run outside tests/sandbox.sh (see tests/README.md)" >&2
 		return 1
 	fi
+	# Never test another binary than the one asked for.
+	if [[ ! -x ${YAYCACHE:-} ]]; then
+		echo "no yaycache at '${YAYCACHE:-}' inside the sandbox (run make build)" >&2
+		return 1
+	fi
 	# One fresh HOME per test so fixtures never bleed between tests.
 	export HOME="$BATS_TEST_TMPDIR/home"
 	mkdir -p "$HOME"
@@ -198,22 +203,9 @@ package_exists() {
 	[[ -f "$dir/$filename" ]]
 }
 
-# Get the yaycache binary path
-get_yaycache() {
-	if [[ -n "$YAYCACHE" && -x "$YAYCACHE" ]]; then
-		echo "$YAYCACHE"
-	elif [[ -n "$BUILDDIR" && -x "$BUILDDIR/target/release/yaycache" ]]; then
-		echo "$BUILDDIR/target/release/yaycache"
-	else
-		echo "yaycache"
-	fi
-}
-
 # Run yaycache with common test options
 run_yaycache() {
-	local yaycache
-	yaycache=$(get_yaycache)
-	"$yaycache" "$@"
+	"$YAYCACHE" "$@"
 }
 
 # ---------------------------------------------------------------------------

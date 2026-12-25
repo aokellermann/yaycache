@@ -1,7 +1,22 @@
 //! Messages in the style of makepkg.
 
+use std::ffi::OsStr;
 use std::fmt::Display;
 use std::io::{self, IsTerminal, Write};
+
+/// A path or name as shown in messages. Control characters are escaped: names
+/// are not trusted and could otherwise send commands to the terminal.
+pub fn printable(name: impl AsRef<OsStr>) -> String {
+    let mut shown = String::new();
+    for character in name.as_ref().to_string_lossy().chars() {
+        if character.is_control() {
+            shown.extend(character.escape_default());
+        } else {
+            shown.push(character);
+        }
+    }
+    shown
+}
 
 /// Prints messages according to `--quiet` and `--nocolor`.
 #[derive(Clone, Copy, Debug)]
@@ -61,6 +76,12 @@ impl Messenger {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn escapes_control_characters_in_names() {
+        assert_eq!(printable("a b'é"), "a b'é");
+        assert_eq!(printable("a\x1b[2J\nb"), "a\\u{1b}[2J\\nb");
+    }
 
     #[test]
     fn formats_messages() {

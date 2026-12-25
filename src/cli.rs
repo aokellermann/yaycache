@@ -51,18 +51,19 @@ pub struct Output {
     pub verbosity: u8,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 enum Opt {
-    Arch,
-    CacheDir,
+    Help,
+    Version,
+    Flag(Flag),
+    Setting(Setting),
+}
+
+/// An option without a value.
+#[derive(Clone, Copy, Debug)]
+enum Flag {
     DryRun,
     Force,
-    Help,
-    Ignore,
-    Keep,
-    MinAtime,
-    MinMtime,
-    Move,
     NoColor,
     Null,
     Quiet,
@@ -71,45 +72,51 @@ enum Opt {
     RemoveUninstalledDirs,
     Uninstalled,
     Verbose,
-    Version,
+}
+
+/// An option with a value.
+#[derive(Clone, Copy, Debug)]
+enum Setting {
+    Arch,
+    CacheDir,
+    Ignore,
+    Keep,
+    MinAtime,
+    MinMtime,
+    Move,
 }
 
 const OPTIONS: [(&str, Option<char>, Opt); 19] = [
-    ("arch", Some('a'), Opt::Arch),
-    ("cachedir", Some('c'), Opt::CacheDir),
-    ("dryrun", Some('d'), Opt::DryRun),
-    ("force", Some('f'), Opt::Force),
+    ("arch", Some('a'), Opt::Setting(Setting::Arch)),
+    ("cachedir", Some('c'), Opt::Setting(Setting::CacheDir)),
+    ("dryrun", Some('d'), Opt::Flag(Flag::DryRun)),
+    ("force", Some('f'), Opt::Flag(Flag::Force)),
     ("help", Some('h'), Opt::Help),
-    ("ignore", Some('i'), Opt::Ignore),
-    ("keep", Some('k'), Opt::Keep),
-    ("move", Some('m'), Opt::Move),
-    ("nocolor", None, Opt::NoColor),
-    ("quiet", Some('q'), Opt::Quiet),
-    ("remove", Some('r'), Opt::Remove),
-    ("uninstalled", Some('u'), Opt::Uninstalled),
+    ("ignore", Some('i'), Opt::Setting(Setting::Ignore)),
+    ("keep", Some('k'), Opt::Setting(Setting::Keep)),
+    ("move", Some('m'), Opt::Setting(Setting::Move)),
+    ("nocolor", None, Opt::Flag(Flag::NoColor)),
+    ("quiet", Some('q'), Opt::Flag(Flag::Quiet)),
+    ("remove", Some('r'), Opt::Flag(Flag::Remove)),
+    ("uninstalled", Some('u'), Opt::Flag(Flag::Uninstalled)),
     ("version", Some('V'), Opt::Version),
-    ("verbose", Some('v'), Opt::Verbose),
-    ("null", Some('z'), Opt::Null),
-    ("min-atime", None, Opt::MinAtime),
-    ("min-mtime", None, Opt::MinMtime),
-    ("remove-build-files", None, Opt::RemoveBuildFiles),
-    ("remove-uninstalled-dirs", None, Opt::RemoveUninstalledDirs),
+    ("verbose", Some('v'), Opt::Flag(Flag::Verbose)),
+    ("null", Some('z'), Opt::Flag(Flag::Null)),
+    ("min-atime", None, Opt::Setting(Setting::MinAtime)),
+    ("min-mtime", None, Opt::Setting(Setting::MinMtime)),
+    (
+        "remove-build-files",
+        None,
+        Opt::Flag(Flag::RemoveBuildFiles),
+    ),
+    (
+        "remove-uninstalled-dirs",
+        None,
+        Opt::Flag(Flag::RemoveUninstalledDirs),
+    ),
 ];
 
 impl Opt {
-    fn takes_value(self) -> bool {
-        matches!(
-            self,
-            Self::Arch
-                | Self::CacheDir
-                | Self::Ignore
-                | Self::Keep
-                | Self::MinAtime
-                | Self::MinMtime
-                | Self::Move
-        )
-    }
-
     fn from_short(short: char) -> Result<Self> {
         OPTIONS
             .iter()
@@ -185,7 +192,7 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
             ),
             Arg::Long(long) => {
                 let (name, option) = Opt::from_long(long)?;
-                if !option.takes_value() && parser.optional_value().is_some() {
+                if !matches!(option, Opt::Setting(_)) && parser.optional_value().is_some() {
                     return Err(Error::Usage(format!(
                         "option '--{name}' does not allow an argument"
                     )));
@@ -196,11 +203,11 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
         match option {
             Opt::Help => return Ok(Invocation::Help),
             Opt::Version => return Ok(Invocation::Version),
-            _ if option.takes_value() => {
+            Opt::Flag(flag) => arguments.set_flag(flag),
+            Opt::Setting(setting) => {
                 let value = parser.value().map_err(|_| Error::Usage(missing_value))?;
-                arguments.set_value(option, value)?;
+                arguments.set_value(setting, value)?;
             }
-            _ => arguments.set_flag(option),
         }
     }
     arguments
@@ -209,32 +216,30 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Invocation
 }
 
 impl Arguments {
-    fn set_flag(&mut self, option: Opt) {
-        match option {
-            Opt::DryRun => self.dry_run = true,
-            Opt::Force => self.force = true,
-            Opt::NoColor => self.no_color = true,
-            Opt::Null => self.null = true,
-            Opt::Quiet => self.quiet = true,
-            Opt::Remove => self.remove = true,
-            Opt::RemoveBuildFiles => self.build_files = true,
-            Opt::RemoveUninstalledDirs => self.uninstalled_dirs = true,
-            Opt::Uninstalled => self.uninstalled = true,
-            Opt::Verbose => self.verbosity = self.verbosity.saturating_add(1),
-            _ => unreachable!("{option:?} is not a flag"),
+    fn set_flag(&mut self, flag: Flag) {
+        match flag {
+            Flag::DryRun => self.dry_run = true,
+            Flag::Force => self.force = true,
+            Flag::NoColor => self.no_color = true,
+            Flag::Null => self.null = true,
+            Flag::Quiet => self.quiet = true,
+            Flag::Remove => self.remove = true,
+            Flag::RemoveBuildFiles => self.build_files = true,
+            Flag::RemoveUninstalledDirs => self.uninstalled_dirs = true,
+            Flag::Uninstalled => self.uninstalled = true,
+            Flag::Verbose => self.verbosity = self.verbosity.saturating_add(1),
         }
     }
 
-    fn set_value(&mut self, option: Opt, value: OsString) -> Result<()> {
-        match option {
-            Opt::Arch => self.arch = Some(value).filter(|arch| !arch.is_empty()),
-            Opt::CacheDir => self.cache_dirs.push(value.into()),
-            Opt::Ignore => self.names.ignored.extend(ignored(&value)?),
-            Opt::Keep => self.keep = Some(keep(&value)?),
-            Opt::MinAtime => self.cutoffs.atime = Some(time("min-atime", &value)?),
-            Opt::MinMtime => self.cutoffs.mtime = Some(time("min-mtime", &value)?),
-            Opt::Move => self.move_to = Some(value.into()),
-            _ => unreachable!("{option:?} does not take a value"),
+    fn set_value(&mut self, setting: Setting, value: OsString) -> Result<()> {
+        match setting {
+            Setting::Arch => self.arch = Some(value).filter(|arch| !arch.is_empty()),
+            Setting::CacheDir => self.cache_dirs.push(value.into()),
+            Setting::Ignore => self.names.ignored.extend(ignored(&value)?),
+            Setting::Keep => self.keep = Some(keep(&value)?),
+            Setting::MinAtime => self.cutoffs.atime = Some(time("min-atime", &value)?),
+            Setting::MinMtime => self.cutoffs.mtime = Some(time("min-mtime", &value)?),
+            Setting::Move => self.move_to = Some(value.into()),
         }
         Ok(())
     }
@@ -326,12 +331,18 @@ fn ignored(value: &OsStr) -> Result<HashSet<OsString>> {
 }
 
 /// yay's cache: `$XDG_CACHE_HOME/yay` or `~/.cache/yay`.
+///
+/// Ignores variables that do not hold an absolute path, as the XDG
+/// specification demands: an empty one would mean the current directory.
 pub fn default_cache() -> Option<PathBuf> {
-    let base = match env::var_os("XDG_CACHE_HOME") {
-        Some(cache) => PathBuf::from(cache),
-        None => PathBuf::from(env::var_os("HOME")?).join(".cache"),
+    let directory = |variable| {
+        env::var_os(variable)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
     };
-    Some(base.join("yay"))
+    directory("XDG_CACHE_HOME")
+        .or_else(|| Some(directory("HOME")?.join(".cache")))
+        .map(|cache| cache.join("yay"))
 }
 
 pub const VERSION: &str = concat!(

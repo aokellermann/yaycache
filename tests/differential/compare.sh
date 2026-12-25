@@ -102,6 +102,9 @@ listing() { # <directory>
 	 cd "$1" && find . -type d -printf '%p\0' | sort -z)
 }
 
+# In messages, the Rust version escapes the newline in our hostile name.
+escaped() { sed -z 's/new\nline/new\\nline/g'; }
+
 fail() {
 	{
 		echo "case $case (seed $seed): $1"
@@ -128,7 +131,7 @@ for (( case = 1; case <= cases; case++ )); do
 
 	run_both -d -vv -z "${arguments[@]}"
 	cmp -s "$work/out.bash" "$work/out.rust" || fail 'the dry runs differ'
-	cmp -s <(sort "$work/err.bash") <(sort "$work/err.rust") || fail 'the warnings differ'
+	cmp -s <(escaped <"$work/err.bash" | sort) <(sort "$work/err.rust") || fail 'the warnings differ'
 	candidates=$(( candidates + $(tr -cd '\0' <"$work/out.rust" | wc -c) ))
 	run_both -d -vvv "${arguments[@]}"
 	cmp -s "$work/out.bash" "$work/out.rust" || fail 'the detailed dry runs differ'

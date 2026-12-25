@@ -35,7 +35,16 @@ cache directories, as the tests document.
 | 6 | An unreadable cache directory aborts the run, or passes for an empty one | Reported and skipped; the others continue and the exit code is 1 |
 | 7 | `-vv` listings are sorted by locale | Sorted by byte value |
 | 8 | `rm -v` lists every file inside a whole directory it removes, and its messages are those of `rm` | One line per whole directory; error messages are yaycache's own |
-| 9 | An unwritable cache directory triggers sudo even if nothing in it is removed | Only directories that are changed matter |
+| 9 | An unwritable cache directory triggers sudo even if nothing in it is removed | Only directories that are changed matter; those inside a whole directory to remove do too |
+| 10 | An empty `XDG_CACHE_HOME` means `/yay`, a relative one the current directory | Ignored in favour of `~/.cache`, as the XDG specification says |
+| 11 | An unreadable `.SRCINFO` counts as missing; a symlink is followed | Both are scan failures, so the directory is kept |
+| 12 | Output of a failing `pacman -Qq` is used if there is any | Aborts |
+| 13 | A cache directory given twice is scanned twice, so removal fails | Scanned once |
+| 14 | With age cutoffs, nothing is found in a cache directory that is a symlink | Scanned like any other |
+| 15 | `-c .` compares `.` with the package names when looking for build files | Compares the directory's real name |
+| 16 | `-h` with an invalid option after it is an error | Prints the help |
+| 17 | `-vvv` prints a header for a whole directory if given without a trailing slash | No header |
+| 18 | An unreadable default cache counts as empty | An error |
 
 Preserved although odd: with `--min-atime`/`--min-mtime`, packages are also
 searched for in subdirectories; without them, only at the top level.
@@ -88,9 +97,11 @@ the top of a work tree (compared by device and inode).
 Its parent is reached from an open cache-directory descriptor one component at
 a time with `O_NOFOLLOW`, then the file is removed with `unlinkat`. A swapped
 symlink therefore makes removal fail instead of redirecting it, and a directory
-posing as a file fails with "Is a directory". Whole directories use
-`std::fs::remove_dir_all`, which does not follow symlinks. Empty build
-directories are pruned bottom-up the same way, never the clone's own `.git`.
+posing as a file fails with "Is a directory". Whole directories
+are removed bottom-up the same way, carrying on after failures, as are empty
+build directories, never the clone's own `.git`. Neither recurses, so depth
+cannot overflow the stack; the limit on open files is raised to allow for one
+per level.
 
 **Root needed (rare).** No Rust code runs as root. The NUL-delimited list is
 piped to the same commands as today: `sudo xargs -0 rm [-f] [-v] --`,
