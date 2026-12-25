@@ -69,8 +69,8 @@ teardown() {
 
 	run run_yaycache -d -k1 -c "$TEST_CACHE/"
 	[ "$status" -eq 0 ]
-	# Only the .pkg.tar.zst files should be considered, not .sig
-	[[ "$output" =~ "1 candidates" ]]
+	# Only the old package and its signature: a .sig is not a version
+	[[ "$output" =~ "2 candidates" ]]
 }
 
 @test "pkgfilter: multiple packages same name different arch" {

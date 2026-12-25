@@ -1,0 +1,36 @@
+# Maintainer: Antony Kellermann <antony@aokellermann.dev>
+#
+# Proposed PKGBUILD for the first release of the Rust version. To publish it,
+# copy it to the AUR repository, set pkgver, and run updpkgsums.
+
+pkgname=yaycache
+pkgver=0.5.0
+pkgrel=1
+pkgdesc='Flexible yay cache cleaning'
+arch=('x86_64')
+url='https://github.com/aokellermann/yaycache'
+license=('GPL-2.0-or-later')
+depends=('coreutils' 'findutils' 'git' 'glibc' 'libgcc' 'pacman')
+makedepends=('asciidoc' 'cargo')
+optdepends=('sudo: privilege elevation')
+backup=('etc/yaycache.conf')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/v${pkgver}.tar.gz")
+b2sums=('SKIP')
+
+prepare() {
+    cd $pkgname-$pkgver
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+    cd $pkgname-$pkgver
+    export RUSTUP_TOOLCHAIN=stable
+    make PREFIX=/usr CARGOFLAGS=--frozen
+}
+
+package() {
+    cd $pkgname-$pkgver
+    export RUSTUP_TOOLCHAIN=stable
+    make PREFIX=/usr CARGOFLAGS=--frozen DESTDIR="$pkgdir" install
+}
