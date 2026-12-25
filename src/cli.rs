@@ -263,6 +263,11 @@ impl Arguments {
             self.names.ignored.extend(installed);
         }
 
+        let extras = Extras {
+            // Moving build files is not supported.
+            build_files: self.build_files && !matches!(operation, Operation::Move(_)),
+            uninstalled_dirs: self.uninstalled_dirs,
+        };
         Ok(Config {
             operation,
             cache_dirs: self.cache_dirs,
@@ -272,10 +277,7 @@ impl Arguments {
                 names: self.names,
                 cutoffs: self.cutoffs,
             },
-            extras: Extras {
-                build_files: self.build_files,
-                uninstalled_dirs: self.uninstalled_dirs,
-            },
+            extras,
             force: self.force,
             output: Output {
                 color: !self.no_color,

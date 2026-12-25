@@ -87,12 +87,7 @@ fn run(config: &Config, messenger: Messenger) -> Result<()> {
     if scans.is_empty() {
         messenger.info("no candidate packages found for pruning")?;
     } else {
-        if matches!(config.operation, Operation::Move(_)) {
-            // Moving build files is not supported.
-            for scan in &mut scans {
-                scan.build_files.clear();
-            }
-        }
+        let count = files(&scans).count() + whole_directories(&scans).count();
         // Before there is nothing left to measure.
         let saved = total_size(&scans);
         match &config.operation {
@@ -105,7 +100,7 @@ fn run(config: &Config, messenger: Messenger) -> Result<()> {
             Operation::Remove => remove(&scans, config, messenger)?,
             Operation::Move(destination) => move_to(destination, &scans, config, messenger)?,
         }
-        summarize(&config.operation, scans.len(), saved, messenger)?;
+        summarize(&config.operation, count, saved, messenger)?;
     }
 
     if failed { Err(Error::Reported) } else { Ok(()) }
@@ -375,9 +370,6 @@ fn move_to(
     config: &Config,
     messenger: Messenger,
 ) -> Result<()> {
-    if files(scans).next().is_none() && whole_directories(scans).next().is_none() {
-        return Ok(());
-    }
     let runner = if !rustix::process::geteuid().is_root()
         && (!is_writable(destination)
             || parents_need_root(scans)

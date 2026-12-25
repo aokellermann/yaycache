@@ -93,6 +93,9 @@ run_both() { # <arguments...>: sets out_*, status_*
 		HOME=$work/home PACMAN_SHIM_INSTALLED=$installed \
 			"$program" "$@" >"$work/out.$which" 2>"$work/err.$which"
 		echo "status $?" >>"$work/out.$which"
+		# bash counted cache directories; check our own count separately
+		number=$(grep -aoP '^==> finished[^:]*: \K[0-9]+' "$work/out.$which" | tail -1)
+		sed -i -E 's/^(==> finished[^:]*: )[0-9]+ /\1N /' "$work/out.$which"
 		mv "$work/home" "$work/$which"
 	done
 }
@@ -132,13 +135,19 @@ for (( case = 1; case <= cases; case++ )); do
 	run_both -d -vv -z "${arguments[@]}"
 	cmp -s "$work/out.bash" "$work/out.rust" || fail 'the dry runs differ'
 	cmp -s <(escaped <"$work/err.bash" | sort) <(sort "$work/err.rust") || fail 'the warnings differ'
-	candidates=$(( candidates + $(tr -cd '\0' <"$work/out.rust" | wc -c) ))
+	listed=$(tr -cd '\0' <"$work/out.rust" | wc -c)
+	(( listed == ${number:-0} )) || fail "$listed candidates listed, ${number:-0} counted"
+	candidates=$(( candidates + listed ))
 	run_both -d -vvv "${arguments[@]}"
 	cmp -s "$work/out.bash" "$work/out.rust" || fail 'the detailed dry runs differ'
 
 	if chance 75; then
 		run_both -r "${arguments[@]}"
 	else
+		# bash also counted the build files that it does not move
+		for i in "${!arguments[@]}"; do
+			[[ ${arguments[i]} == --remove-build-files ]] && unset 'arguments[i]'
+		done
 		run_both -m "$work/home/moved" "${arguments[@]}"
 	fi
 	cmp -s "$work/out.bash" "$work/out.rust" || fail 'the output differs'

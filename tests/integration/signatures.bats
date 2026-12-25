@@ -37,7 +37,7 @@ setup() {
 @test "signatures: keep count applies to packages, not to package+sig pairs" {
 	run yaycache -d -k2 -c "$TEST_CACHE/"
 	[ "$status" -eq 0 ]
-	[[ "$output" =~ "1 candidates" ]]
+	[[ "$output" =~ "2 candidates" ]]
 	[ "$(list_candidates -k2 -c "$TEST_CACHE/" | wc -l)" -eq 2 ]
 	list_candidates -k2 -c "$TEST_CACHE/" | grep -qx "$TEST_CACHE/signed-1.0-1-x86_64.pkg.tar.zst"
 	list_candidates -k2 -c "$TEST_CACHE/" | grep -qx "$TEST_CACHE/signed-1.0-1-x86_64.pkg.tar.zst.sig"

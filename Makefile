@@ -58,13 +58,19 @@ lint:
 	$(CARGO) clippy $(CARGOFLAGS) --target-dir target --all-targets -- -D warnings
 
 # Both suites run inside tests/sandbox.sh (cargo is told to use it by
-# .cargo/config.toml), each .bats file in a sandbox of its own. Set YAYCACHE to
-# test an installed copy.
-check: build $(SERVICE)
+# .cargo/config.toml), each .bats file in a sandbox of its own, so that
+# `make -j8 -O check` can run them side by side. Set YAYCACHE to test an
+# installed copy.
+BATS_FILES := $(wildcard tests/*/*.bats)
+.PHONY: check-rust $(BATS_FILES)
+
+check: check-rust $(BATS_FILES)
+
+check-rust:
 	$(CARGO) test $(CARGOFLAGS) --target-dir target
-	@status=0; for file in tests/*/*.bats; do \
-		tests/sandbox.sh -- $(BATS) "$$file" || status=1; \
-	done; exit $$status
+
+$(BATS_FILES): build $(SERVICE)
+	tests/sandbox.sh -- $(BATS) $@
 
 check-docker:
 	tests/docker/run.sh

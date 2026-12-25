@@ -20,8 +20,7 @@ pushing a release, and edits to the AUR repository.
 
 Unchanged: options (including unambiguous long-option prefixes), message text
 and streams, colours, `yaycache.conf`, the systemd units, zsh completion, man
-page and default cache directories. The summary's `N candidates` still counts
-cache directories, as the tests document.
+page and default cache directories.
 
 ### Deliberate differences
 
@@ -45,6 +44,8 @@ cache directories, as the tests document.
 | 16 | `-h` with an invalid option after it is an error | Prints the help |
 | 17 | `-vvv` prints a header for a whole directory if given without a trailing slash | No header |
 | 18 | An unreadable default cache counts as empty | An error |
+| 19 | The summary counts cache directories with candidates | It counts the candidates, as decided in PR #26, which never reached master |
+| 20 | `-m` with `--remove-build-files` scans and counts build files it does not move | Does not scan them |
 
 Preserved although odd: with `--min-atime`/`--min-mtime`, packages are also
 searched for in subdirectories; without them, only at the top level.

@@ -53,14 +53,14 @@ Yay cache directories (`~/.cache/yay/*/`) are git clones holding `PKGBUILD` and 
 - Build files are scanned only when the directory is the top of a git work tree: elsewhere `git ls-files --others` reports the contents of an enclosing repository (a `$HOME` that is one), PKGBUILD included.
 - A failed scan must not pass for an empty one: report it, drop that scan's results, continue with the other directories, exit 1.
 - A signature without its package is left alone.
-- The summary's `N candidates` / `N files removed` counts cache *directories* with candidates, not files.
+- The summary's `N candidates` / `N files removed` counts candidate files (packages, signatures and build files), and a whole directory as one.
 
 ## Testing
 
 Everything that runs yaycache goes through `tests/sandbox.sh` (bubblewrap: tmpfs `HOME` and `/tmp`, no network, read-only source tree, shim sudo/pacman). `.cargo/config.toml` makes `cargo test` and `cargo run` do so too. **Never run bats or a built binary directly**; for a single file use `tests/sandbox.sh -- tests/lib/bats-core/bin/bats <file>`. Details in `tests/README.md`.
 
 - Each `.bats` file needs a sandbox of its own (`make check` does this): files share paths under `/tmp`.
-- Assert on `list_candidates` output or on-disk file counts, not on the summary's number.
+- Prefer asserting on `list_candidates` output or on-disk file counts over the summary's number.
 - Use `create_realistic_yay_cache` / `create_aur_pkg_dir` + `assert_tree` for end-to-end scenarios; `HOME` is unique per test so running without `-c` is safe.
 - Privilege tests use `SUDO_SHIM_MODE=passthrough` to capture the command handed to sudo; they are skipped for root.
 - Fixtures with newlines in filenames: count with `count_packages_nul`, not `count_packages`, and do not use `snapshot_tree`/`assert_tree`, which are line-based.

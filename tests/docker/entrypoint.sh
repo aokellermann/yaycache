@@ -5,7 +5,7 @@ set -euo pipefail
 cd /src
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-make() { command make PREFIX=/usr CARGOFLAGS=--frozen "$@"; }
+make() { command make -k -O -j"$(nproc)" PREFIX=/usr CARGOFLAGS=--frozen "$@"; }
 
 step "make lint"
 make lint

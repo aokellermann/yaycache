@@ -16,6 +16,7 @@ environment, so a bug in it or in a test can never touch the developer's real
 ```bash
 git submodule update --init      # once: fetches bats-core + helper libraries
 make check                       # Rust and BATS tests, sandboxed with bubblewrap
+make -j8 -O check                # the same, side by side
 make check-docker                # the same and more in a disposable Arch container
 make differential                # comparison with bash 0.4.1; needs pacsort
 tests/differential/run.sh 500 7  # the same, with 500 cases and random seed 7
@@ -72,8 +73,8 @@ first thing to look at if the suite ever behaves surprisingly.
 
 ## Gotchas
 
-- The `N candidates` / `N files removed` figure in yaycache's summary is the
-  number of cache *directories* that had candidates, not files. Assert on
-  `list_candidates` output or on-disk counts instead.
+- The `N candidates` / `N files removed` summary counts packages, signatures
+  and build files alike, and a whole directory as one. `list_candidates` prints
+  them one per line.
 - Writability tests are skipped for root (`skip_if_root`); the docker image
   runs as user `tester` for this reason.
