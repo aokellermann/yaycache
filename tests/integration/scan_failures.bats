@@ -1,9 +1,7 @@
 #!/usr/bin/env bats
-# A failure inside a candidate pipeline (pacsort crashing on a malformed name,
-# git refusing to list a clone) used to be silent: the directory was treated as
-# holding nothing to remove, so a hostile name could exempt its directory from
-# cleaning for good. A failed scan is now reported, its results are discarded,
-# the other directories are still cleaned, and the run exits 1.
+# A directory that cannot be scanned must not pass for one that holds nothing to
+# remove. The failure is reported, the results of that scan are discarded, the
+# other directories are still cleaned, and the run exits 1.
 
 setup() {
 	load ../common.bash
@@ -15,21 +13,6 @@ setup() {
 	# shims put in front of PATH for one yaycache run
 	SHIMS="$BATS_TEST_TMPDIR/shims"
 	mkdir -p "$SHIMS"
-}
-
-# a pacsort that dies with SIGSEGV whenever its input mentions the given
-# string, and behaves normally otherwise
-crashing_pacsort() {
-	cat > "$SHIMS/pacsort" <<-EOS
-	#!/bin/bash
-	input=\$(mktemp)
-	cat > "\$input"
-	if grep -qzF -e '$1' "\$input"; then
-		kill -SEGV \$\$
-	fi
-	exec /usr/bin/pacsort "\$@" < "\$input"
-	EOS
-	chmod +x "$SHIMS/pacsort"
 }
 
 # a git whose ls-files fails
@@ -45,10 +28,11 @@ failing_git_ls_files() {
 	chmod +x "$SHIMS/git"
 }
 
-@test "scan failures: a crashing pacsort is reported, its directory skipped, the others cleaned, exit 1" {
-	crashing_pacsort '/beta-git/'
-
-	PATH="$SHIMS:$PATH" run run_yaycache -r -k1
+@test "scan failures: an unreadable directory is reported and skipped, the others cleaned, exit 1" {
+	skip_if_root
+	chmod 300 "$YAY_CACHE/beta-git"
+	run run_yaycache -r -k1
+	chmod 700 "$YAY_CACHE/beta-git"
 	[ "$status" -eq 1 ]
 	[[ "$output" =~ "failed to scan" ]]
 	[[ "$output" =~ "$YAY_CACHE/beta-git" ]]
@@ -58,9 +42,10 @@ failing_git_ls_files() {
 }
 
 @test "scan failures: a dry run whose only directory fails to scan exits 1" {
-	crashing_pacsort '/alpha/'
-
-	PATH="$SHIMS:$PATH" run run_yaycache -d -k1 -c "$YAY_CACHE/alpha/"
+	skip_if_root
+	chmod 300 "$YAY_CACHE/alpha"
+	run run_yaycache -d -k1 -c "$YAY_CACHE/alpha/"
+	chmod 700 "$YAY_CACHE/alpha"
 	[ "$status" -eq 1 ]
 	[[ "$output" =~ "failed to scan" ]]
 	[ "$(count_packages "$YAY_CACHE/alpha")" -eq 4 ]

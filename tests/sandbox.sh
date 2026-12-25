@@ -22,7 +22,7 @@
 #
 # Environment consumed:
 #   SRCDIR, BUILDDIR   source and build trees (default: derived from this file)
-#   YAYCACHE           path to the built yaycache script
+#   YAYCACHE           path to the yaycache binary under test
 #   YAYCACHE_NO_SANDBOX=1   same as --no-bwrap
 #   BWRAP              bubblewrap binary (default: bwrap)
 
@@ -31,7 +31,7 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 srcdir=$(cd "${SRCDIR:-$here/..}" && pwd)
 builddir=$(cd "${BUILDDIR:-$srcdir}" && pwd)
-yaycache=${YAYCACHE:-$builddir/src/yaycache}
+yaycache=${YAYCACHE:-$builddir/target/release/yaycache}
 use_bwrap=1
 [[ ${YAYCACHE_NO_SANDBOX:-0} == 1 ]] && use_bwrap=0
 
@@ -44,11 +44,6 @@ while (( $# )); do
 	esac
 done
 (( $# )) || { echo "sandbox.sh: no command given" >&2; exit 2; }
-
-if [[ ! -x $yaycache ]]; then
-	echo "sandbox.sh: yaycache not built at '$yaycache' (run make first)" >&2
-	exit 2
-fi
 
 bwrap=${BWRAP:-bwrap}
 if (( use_bwrap )) && ! command -v "$bwrap" >/dev/null 2>&1; then

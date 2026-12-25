@@ -2,7 +2,7 @@
 # Built and run by tests/docker/run.sh; nothing here touches the host.
 FROM archlinux:base-devel
 
-RUN pacman -Syu --noconfirm --needed git pacman-contrib bubblewrap asciidoc \
+RUN pacman -Syu --noconfirm --needed git rust asciidoc \
 	&& pacman -Scc --noconfirm
 
 # Tests must run unprivileged: writability checks and the sudo path are
@@ -17,6 +17,7 @@ WORKDIR /src
 # namespaces that docker's default seccomp profile does not grant.
 ENV YAYCACHE_NO_SANDBOX=1
 
-RUN ./autogen.sh && ./configure --prefix=/usr && make
+# The only step with network access; the container runs without.
+RUN cargo fetch --locked && make PREFIX=/usr CARGOFLAGS=--frozen all
 
 CMD ["tests/docker/entrypoint.sh"]

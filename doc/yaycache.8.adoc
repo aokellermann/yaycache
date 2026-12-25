@@ -51,7 +51,8 @@ Options
 
 *-k, \--keep <num>*::
 	Specify how many versions of each package are kept in the cache directory,
-	default is 3.
+	default is 3. The detached signature of a package ('.sig') does not count as
+	a version: it is removed or moved along with its package.
 
 *\--remove-build-files*::
 	Remove package source build files in cache directory: the files 'git'
